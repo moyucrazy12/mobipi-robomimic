@@ -161,6 +161,11 @@ class BaseConfig(Config):
         # num workers for loading data - generally set to 0 for low-dim datasets, and 2 for image datasets
         self.train.drop_last = True  # Preserve historical behavior; opt out for full passes.
         self.train.num_data_workers = 0  
+        self.train.num_validation_data_workers = None  # None preserves the historical cap at one.
+        self.train.pin_memory = False
+        self.train.persistent_workers = False
+        self.train.prefetch_factor = 2
+        self.train.multiprocessing_context = None
 
         # One of ["all", "low_dim", or None]. Set to "all" to cache entire hdf5 in memory - this is 
         # by far the fastest for data loading. Set to "low_dim" to cache all non-image data. Set

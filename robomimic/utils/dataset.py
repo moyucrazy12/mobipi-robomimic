@@ -107,6 +107,7 @@ class SequenceDataset(torch.utils.data.Dataset):
         self.hdf5_use_swmr = hdf5_use_swmr
         self.hdf5_normalize_obs = hdf5_normalize_obs
         self._hdf5_file = None
+        self._hdf5_file_pid = None
 
         assert hdf5_cache_mode in ["all", "low_dim", None]
         self.hdf5_cache_mode = hdf5_cache_mode
@@ -285,17 +286,33 @@ class SequenceDataset(torch.utils.data.Dataset):
         """
         This property allows for a lazy hdf5 file open.
         """
+        if self._hdf5_file is not None and self._hdf5_file_pid != os.getpid():
+            self.close_and_delete_hdf5_handle()
         if self._hdf5_file is None:
             self._hdf5_file = h5py.File(self.hdf5_path, 'r', swmr=self.hdf5_use_swmr, libver='latest')
+            self._hdf5_file_pid = os.getpid()
         return self._hdf5_file
+
+    def __getstate__(self):
+        # h5py.File is neither picklable nor safe to share across processes.
+        # Preserve cached arrays/stats; each spawned worker opens its own file.
+        state = self.__dict__.copy()
+        state["_hdf5_file"] = None
+        state["_hdf5_file_pid"] = None
+        # Config's dict-subclass unpickling requires parent state before items
+        # are populated. Workers only need the plain action settings.
+        if hasattr(self.action_config, "to_dict"):
+            state["action_config"] = self.action_config.to_dict()
+        return state
 
     def close_and_delete_hdf5_handle(self):
         """
         Maybe close the file handle.
         """
-        if self._hdf5_file is not None:
+        if getattr(self, "_hdf5_file", None) is not None:
             self._hdf5_file.close()
         self._hdf5_file = None
+        self._hdf5_file_pid = None
 
     @contextmanager
     def hdf5_file_opened(self):

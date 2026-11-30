@@ -30,6 +30,7 @@ from collections import OrderedDict
 
 import torch
 from torch.utils.data import DataLoader
+from robomimic.utils.data_loader import make_data_loader
 
 import robomimic
 import robomimic.utils.train_utils as TrainUtils
@@ -185,7 +186,6 @@ def train(config, device, eval_only=False):
         lang_encoder = LangUtils.LangEncoder(device=device)
     trainset, validset = TrainUtils.load_data_for_training(
         config, obs_keys=shape_meta["all_obs_keys"], lang_encoder=lang_encoder)
-    train_sampler = trainset.get_dataset_sampler()
     print("\n============= Training Dataset =============")
     print(trainset)
     print("")
@@ -205,27 +205,10 @@ def train(config, device, eval_only=False):
         validset.set_action_normalization_stats(action_normalization_stats)
 
     # initialize data loaders
-    train_loader = DataLoader(
-        dataset=trainset,
-        sampler=train_sampler,
-        batch_size=config.train.batch_size,
-        shuffle=(train_sampler is None),
-        num_workers=config.train.num_data_workers,
-        drop_last=config.train.get("drop_last", True)
-    )
+    train_loader = make_data_loader(config, trainset)
 
     if config.experiment.validate:
-        # cap num workers for validation dataset at 1
-        num_workers = min(config.train.num_data_workers, 1)
-        valid_sampler = validset.get_dataset_sampler()
-        valid_loader = DataLoader(
-            dataset=validset,
-            sampler=valid_sampler,
-            batch_size=config.train.batch_size,
-            shuffle=(valid_sampler is None),
-            num_workers=num_workers,
-            drop_last=config.train.get("drop_last", True)
-        )
+        valid_loader = make_data_loader(config, validset, validation=True)
     else:
         valid_loader = None
 
